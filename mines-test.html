@@ -678,7 +678,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-11-21h";
+const APP_VER = "2026-11-21i";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3687,27 +3687,63 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     return o; };
   // ---- drawing: DM sees hazards and blast previews; everyone sees blasts (under the fog, like other map features) ----
   const css=document.createElement("style");
-  css.textContent=`@keyframes blastFlash{0%{opacity:.95;transform:scale(.15)}18%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1.04)}}
-@keyframes blastRing{0%{opacity:0}10%{opacity:1}75%{opacity:.7}100%{opacity:0}}
-.blastFlash{transform-box:fill-box;transform-origin:center;animation:blastFlash 2.6s ease-out forwards}
+  css.textContent=`@keyframes blastBurst{0%{opacity:1;transform:scale(.1)}12%{opacity:1;transform:scale(1.08)}22%{transform:scale(.96)}55%{opacity:1;transform:scale(1)}80%{opacity:0;transform:scale(1.05)}100%{opacity:0}}
+@keyframes blastWave{0%{opacity:.9;transform:scale(.2)}35%{opacity:0;transform:scale(1.25)}100%{opacity:0}}
+@keyframes blastDust{0%{opacity:0;transform:scale(.3)}15%{opacity:.9;transform:scale(1)}45%{opacity:.5}100%{opacity:0;transform:scale(1.12)}}
+@keyframes blastChunk{0%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}10%{opacity:1}18%{transform:translate(0,0) scale(1)}85%{opacity:1}100%{opacity:0}}
+@keyframes blastRing{0%{opacity:0}8%{opacity:1}80%{opacity:.8}100%{opacity:0}}
+.blastBurst,.blastWave,.blastDust,.blastChunk{transform-box:fill-box;transform-origin:center}
+.blastBurst{animation:blastBurst 3s ease-out forwards}
+.blastWave{animation:blastWave 3s ease-out forwards}
+.blastDust{animation:blastDust 9s ease-out forwards}
+.blastChunk{animation:blastChunk 15s ease-out forwards}
 .blastRing{animation:blastRing 15s linear forwards}`;
   document.head.appendChild(css);
   const NS="http://www.w3.org/2000/svg";
   const mk=(tag,attrs,parent)=>{ const n=document.createElementNS(NS,tag); for (const k in attrs) n.setAttribute(k,attrs[k]); parent.appendChild(n); return n; };
   const COL={rocks:["#8A6A4A","#C9A27A"],crystal:["#8E86C8","#D9D4FF"],shatter:["#9EA1A8","#F3F4F7"]};
+  // cartoon blast, same look as the emotes and crystals: chunky dark outlines, flat bright colours
+  const PAL={rocks:{o:"#E0662F",m:"#FFB23F",i:"#FFE89A",c:"#FFFBEA",dust:"#C9A27A",chunk:["#8A6A4A","#B08A62","#5E4630"]},
+             crystal:{o:"#6F737C",m:"#AEB2BB",i:"#E3E6EC",c:"#FFFFFF",dust:"#C9CBD1",chunk:["#9EA1A8","#C9CBD1","#5F6168"]},
+             shatter:{o:"#5F6168",m:"#9EA1A8",i:"#D6D8DE",c:"#FFFFFF",dust:"#C9CBD1",chunk:["#9EA1A8","#C9CBD1","#5F6168"]}};
+  const INK="#2B2522";
+  const star=(X,Y,ro,ri,n,rnd,rot)=>{ let d=""; for (let i=0;i<n*2;i++){ const a=rot+i*Math.PI/n, r=(i%2?ri:ro)*(0.85+rnd()*0.3); d+=(i?"L":"M")+(X+Math.cos(a)*r).toFixed(2)+","+(Y+Math.sin(a)*r).toFixed(2); } return d+"Z"; };
+  function drawBlast(g,b,age,X,Y,R,U){
+    const p=PAL[b.k]||PAL.shatter, sw=Math.max(0.35*U,R*0.035), dl=`animation-delay:-${age}s`;
+    let s=Math.floor(b.at%9973)+1; const rnd=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
+    // the danger area stays marked while the dust settles
+    mk("circle",{cx:X,cy:Y,r:R,fill:p.o,"fill-opacity":0.10,stroke:INK,"stroke-width":sw*0.6,"stroke-dasharray":`${sw*2.2} ${sw*1.6}`,class:"blastRing",style:dl},g);
+    // shockwave
+    mk("circle",{cx:X,cy:Y,r:R,fill:"none",stroke:p.i,"stroke-width":sw*1.6,class:"blastWave",style:dl},g);
+    // dust puffs around the rim
+    const puffs=mk("g",{class:"blastDust",style:dl},g);
+    for (let i=0;i<9;i++){ const a=i/9*Math.PI*2+rnd()*0.4, d=R*(0.78+rnd()*0.16), r=R*(0.10+rnd()*0.06);
+      mk("circle",{cx:X+Math.cos(a)*d,cy:Y+Math.sin(a)*d,r,fill:p.dust,"fill-opacity":0.85,stroke:INK,"stroke-width":sw*0.6},puffs); }
+    // the burst itself: three stacked stars with a hot core
+    const burst=mk("g",{class:"blastBurst",style:dl},g), rot=rnd()*Math.PI;
+    mk("path",{d:star(X,Y,R*0.92,R*0.55,11,rnd,rot),fill:p.o,stroke:INK,"stroke-width":sw,"stroke-linejoin":"round"},burst);
+    mk("path",{d:star(X,Y,R*0.66,R*0.40,9,rnd,rot+0.3),fill:p.m,stroke:INK,"stroke-width":sw*0.8,"stroke-linejoin":"round"},burst);
+    mk("path",{d:star(X,Y,R*0.40,R*0.26,7,rnd,rot+0.7),fill:p.i},burst);
+    mk("circle",{cx:X,cy:Y,r:R*0.16,fill:p.c},burst);
+    mk("path",{d:`M${X-R*0.5},${Y-R*0.18}Q${X-R*0.42},${Y-R*0.48} ${X-R*0.14},${Y-R*0.56}`,fill:"none",stroke:"#fff","stroke-opacity":0.6,"stroke-width":sw,"stroke-linecap":"round"},burst);
+    // flying chunks: rocks for a collapse, faceted shards for crystals
+    for (let i=0;i<12;i++){ const a=rnd()*Math.PI*2, d=R*(0.3+rnd()*0.65), x=X+Math.cos(a)*d, y=Y+Math.sin(a)*d, z=Math.max(0.9*U,R*(0.06+rnd()*0.06)), dx=Math.cos(a)*R*0.25, dy=Math.sin(a)*R*0.25;
+      const ch=mk("g",{class:"blastChunk",style:`${dl};--dx:${(-dx).toFixed(2)}px;--dy:${(-dy).toFixed(2)}px`},g);
+      if (b.k==="rocks"){ const q=[[-1,-0.7],[0.6,-1],[1,0.4],[-0.2,0.9],[-1,0.3]].map(([u,v])=>[x+u*z*(0.8+rnd()*0.4),y+v*z*(0.8+rnd()*0.4)]);
+        mk("path",{d:"M"+q.map(v=>v[0].toFixed(2)+","+v[1].toFixed(2)).join("L")+"Z",fill:p.chunk[0],stroke:INK,"stroke-width":sw*0.7,"stroke-linejoin":"round"},ch);
+        mk("path",{d:`M${q[0][0]},${q[0][1]}L${q[1][0]},${q[1][1]}L${x},${y}Z`,fill:p.chunk[1]},ch); }
+      else { const t=rnd()*Math.PI, P=k=>[x+Math.cos(t+k)*z*1.3,y+Math.sin(t+k)*z*1.3];
+        const A=P(0),B=P(2.3),C=P(4.1);
+        mk("path",{d:`M${A}L${B}L${C}Z`,fill:p.chunk[0]},ch); mk("path",{d:`M${A}L${B}L${x},${y}Z`,fill:p.chunk[1]},ch); mk("path",{d:`M${B}L${C}L${x},${y}Z`,fill:p.chunk[2]},ch);
+        mk("path",{d:`M${A}L${B}L${C}Z`,fill:"none",stroke:INK,"stroke-width":sw*0.7,"stroke-linejoin":"round"},ch); } }
+  }
   function drawTop(){
     const old=svg.querySelector(":scope > g.hazTop"); if (old) old.remove();
     const now=NOW(), live=(S.blasts||[]).filter(b=>now-b.at<15000);
     const D=MODE==="dm"?decoOf(S):[], sel=MODE==="dm"&&ui.decoEdit&&ui.decoSel!=null?decoList()[ui.decoSel]:null;
     const hz=D.filter(d=>d.t==="haz"); if (!live.length && !hz.length && !(sel&&sel.t==="cry")) return;
     const g=mk("g",{class:"hazTop","pointer-events":"none"},svg);
-    live.forEach(b=>{ const age=(now-b.at)/1000, c=COL[b.k]||COL.shatter, X=fx(b.x), Y=fy(b.y), R=b.r*U;
-      mk("circle",{cx:X,cy:Y,r:R,fill:c[1],"fill-opacity":0.75,stroke:"#fff","stroke-width":0.9*U,class:"blastFlash",style:`animation-delay:-${age}s`},g);
-      mk("circle",{cx:X,cy:Y,r:R,fill:c[0],"fill-opacity":0.16,stroke:c[1],"stroke-width":0.7*U,"stroke-dasharray":`${1.5*U} ${1*U}`,class:"blastRing",style:`animation-delay:-${age}s`},g);
-      let s=Math.floor(b.at%9973)+1; const rnd=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
-      for (let i=0;i<16;i++){ const a=rnd()*Math.PI*2, d=Math.sqrt(rnd())*R*0.95, x=X+Math.cos(a)*d, y=Y+Math.sin(a)*d, z=(0.6+rnd()*1.0)*U;
-        mk("path",{d:`M${x},${y-z}L${x+z*0.8},${y+z*0.6}L${x-z*0.7},${y+z*0.5}Z`,fill:c[b.k==="rocks"?0:1],stroke:"#1E1B18","stroke-width":0.25*U,class:"blastRing",style:`animation-delay:-${age}s`},g); }
-    });
+    live.forEach(b=>drawBlast(g,b,(now-b.at)/1000,fx(b.x),fy(b.y),b.r*U,U));
     hz.forEach(d=>{ const X=fx(d.x), Y=fy(d.y), c=COL[d.k]||COL.rocks, on=d===sel;
       mk("circle",{cx:X,cy:Y,r:d.r*U,fill:c[0],"fill-opacity":on?0.18:0.08,stroke:c[1],"stroke-width":(on?0.7:0.45)*U,"stroke-dasharray":`${1.4*U} ${1*U}`},g);
       mk("circle",{cx:X,cy:Y,r:2.6*U,fill:"#1E1B18",stroke:c[1],"stroke-width":0.5*U},g);
