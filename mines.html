@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-11-21d";
+const APP_VER = "2026-11-21e";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3595,6 +3595,20 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
 (function(){
   const _er=envRaster; let ref=null, ok=false, last=null;
   envRaster=function(st){ const z=(st&&st.env)||[]; if (ok && z===ref && last) return last; last=_er.apply(this,arguments); ref=z; ok=true; queueMicrotask(()=>{ ok=false; }); return last; };
+})();
+
+// ---- players: a +2 / +5 badge on their own token for the cover they have from the enemies they can see ----
+(function(){
+  let memo=null, memoSt=null;
+  const seenFoes=st=>{ if (memoSt===st && memo) return memo; memoSt=st;
+    memo=(st.tokens||[]).filter(f=>sideOf(f)==="foe"&&!f.dead&&!f.hidden&&!f.rock&&!f.disguise&&partySees(st,f));
+    queueMicrotask(()=>{ memo=null; memoSt=null; }); return memo; };
+  const _pe=pubExtra; pubExtra=function(st,t){
+    const o=_pe.apply(this,arguments);
+    try{ if (o && sideOf(t)==="party" && !t.dead){ let least=9;
+        for (const f of seenFoes(st)){ const s=senses(st,f,t); if (s.ok && s.sight){ least=Math.min(least,s.cover); if (!least) break; } }
+        if (least===1||least===2) o.cov=least; else delete o.cov; } }catch(e){}
+    return o; };
 })();
 
 })();
