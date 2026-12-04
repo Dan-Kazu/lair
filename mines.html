@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-03b";
+const APP_VER = "2026-12-03c";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3442,7 +3442,7 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     const out={};
     for (const k in o){
       if (!split.setup && k==="vis"){ const tmp={}; const ks=polyPieces(o.vis,"v",tmp); if (ks){ Object.assign(out,tmp); out["p/vis"]='"split"'; out.vo=ks.join(","); continue; } }
-      if (!split.setup && k==="lights" && o.lights && typeof o.lights==="object"){ const tmp={}; if (polyPieces(o.lights.b,"lb",tmp) && polyPieces(o.lights.d,"ld",tmp)){ Object.assign(out,tmp); out["p/lights"]='"split"'; continue; } }
+      if (!split.setup && k==="lights" && o.lights && typeof o.lights==="object"){ const tmp={}; const kb=polyPieces(o.lights.b,"lb",tmp), kd=kb&&polyPieces(o.lights.d,"ld",tmp); if (kb && kd){ Object.assign(out,tmp); out["p/lights"]='"split"'; out.lbo=kb.join(","); out.ldo=kd.join(","); continue; } }
       if (k==="tokens"){ (o.tokens||[]).forEach(t=>{ out["t/"+t.id]=J(t); }); out.o=(o.tokens||[]).map(t=>t.id).join(","); continue; }
       if (k==="setup" && split.setup && o.setup){ for (const s in o.setup){ const v=J(o.setup[s]); if (v!=null) out["s/"+s]=v; } out.hs="1"; continue; }
       if (k==="vis" && !split.setup){ const e=encVis(o[k]); if (e!=null){ out["p/"+k]=e; continue; } }
@@ -3450,7 +3450,7 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     }
     return out;
   }
-  function rawOf(x){ const out={}; if (!x) return out; ["p","t","s","v","lb","ld"].forEach(g=>{ const m=x[g]; if (m) for (const k in m) out[g+"/"+k]=m[k]; }); if (x.o!=null) out.o=x.o; if (x.vo!=null) out.vo=x.vo; if (x.hs!=null) out.hs=x.hs; return out; }
+  function rawOf(x){ const out={}; if (!x) return out; ["p","t","s","v","lb","ld"].forEach(g=>{ const m=x[g]; if (m) for (const k in m) out[g+"/"+k]=m[k]; }); if (x.o!=null) out.o=x.o; if (x.vo!=null) out.vo=x.vo; if (x.lbo!=null) out.lbo=x.lbo; if (x.ldo!=null) out.ldo=x.ldo; if (x.hs!=null) out.hs=x.hs; return out; }
   const pcache=new Map();
   const parseP=(key,s,cache)=>{ const P=x=>x.charAt(0)==="~"?decVis(x):JSON.parse(x); if (!cache) return P(s); const h=pcache.get(key); if (h && h.s===s) return h.v; const v=P(s); pcache.set(key,{s,v}); return v; };
   function rebuild(x,cache){
@@ -3462,7 +3462,7 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     String(x.o||"").split(",").forEach(id=>{ if (id && T[id]!=null && !seen.has(id)){ o.tokens.push(JSON.parse(T[id])); seen.add(id); } });
     for (const id in T) if (!seen.has(id)) o.tokens.push(JSON.parse(T[id]));
     if (x.s || x.hs){ o.setup={}; for (const k in (x.s||{})) o.setup[k]=JSON.parse(x.s[k]); }
-    const pieces=(g)=>{ const m=x[g]||{}, r=[]; for (const k in m){ const v=parseP(g+"/"+k,m[k],cache); if (Array.isArray(v)) r.push(...v); } return r; };
+    const pieces=(g)=>{ const m=x[g]||{}, r=[], ord=x[g+"o"]; const ks=ord!=null?String(ord).split(",").filter(Boolean):Object.keys(m); for (const k of ks){ if (m[k]==null) continue; const v=parseP(g+"/"+k,m[k],cache); if (Array.isArray(v)) r.push(...v); } return r; };
     if (o.vis==="split") o.vis=x.vo!=null ? String(x.vo).split(",").filter(Boolean).map(k=>{ const m=x.v||{}; if (m[k]==null) return null; const v=parseP("v/"+k,m[k],cache); return v&&v[0]; }).filter(Boolean) : pieces("v");
     if (o.lights==="split") o.lights={b:pieces("lb"), d:pieces("ld")};
     if (cache && pcache.size>4000) pcache.clear();
@@ -3501,10 +3501,21 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     const fresh=Object.keys(liveMap).filter(id=>nowServer()-(liveMap[id].at||0)<5000); if (!fresh.length) return;
     const T=Object.assign({},S,{tokens:S.tokens.map(t=>{ const L=liveMap[t.id]; return (L&&fresh.includes(t.id)) ? Object.assign({},t,{x:L.x,y:L.y}) : t; })});
     if (typeof updateExplored==="function" && typeof computeVision==="function"){ updateExplored(computeVision(T)); T.explored=S.explored; T.seenAreas=S.seenAreas; }
+    if (writing){ clearTimeout(livePubTimer); livePubTimer=setTimeout(pushLivePublic,120); return; }
     const fP=flat(publicView(T),{}), upd=diff("public",fP,sentPub); if (!Object.keys(upd).length) return;
-    upd["public/at"]=Date.now();
-    fbRoot.update(upd).then(()=>{ sentPub=fP; }).catch(()=>{});
+    upd["public/at"]=Date.now(); writing=true;
+    fbRoot.update(upd).then(()=>{ sentPub=fP; }).catch(()=>{}).then(()=>{ writing=false; if (writeAgain){ writeAgain=false; pushShared(); } });
   };
+  // tidy away old vision / light pieces that nothing points at any more (left by a lost race or another DM tab)
+  setInterval(async()=>{ try{
+    if (!fbRoot || MODE!=="dm" || !canWrite || (typeof amLeader!=="undefined" && !amLeader) || writing || !("lbo" in sentPub) || !firebase.auth().currentUser) return;
+    const tok=await firebase.auth().currentUser.getIdToken(), base=CFG.firebase.databaseURL+"/boards/"+(CFG.boardId||"main")+"/public/";
+    const ord=(await fbRoot.child("public").child("vo").once("value")).val()+","+(await fbRoot.child("public").child("lbo").once("value")).val()+","+(await fbRoot.child("public").child("ldo").once("value")).val();
+    const keep=new Set(ord.replace(/[\"]/g,"").split(",")), upd={};
+    for (const g of ["v","lb","ld"]){ const r=await fetch(base+g+".json?shallow=true&auth="+encodeURIComponent(tok)); if (!r.ok) continue; const ks=await r.json()||{};
+      for (const k in ks) if (!keep.has(k) && !((g+"/"+k) in sentPub)) upd["public/"+g+"/"+k]=null; }
+    if (Object.keys(upd).length && !writing) await fbRoot.update(upd);
+  }catch(e){} },45000);
   // several updates often land in the same instant: draw the board once for all of them
   let paintRaf=0, paintTo=0, paintLater=false; const paintNow=()=>{ cancelAnimationFrame(paintRaf); clearTimeout(paintTo); paintRaf=0; paintTo=0; renderAll(); };
   const paintSoon=()=>{ if (document.hidden){ paintLater=true; return; } if (paintRaf||paintTo) return; paintRaf=requestAnimationFrame(paintNow); paintTo=setTimeout(paintNow,150); };
