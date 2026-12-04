@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-03g";
+const APP_VER = "2026-12-04a";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3257,10 +3257,11 @@ function emoIcon(i){
   }
   document.addEventListener("contextmenu",e=>{
     if (MODE==="dm" || !svg.contains(e.target)) return;        // the DM just drags things
-    const me=localStorage.getItem("mines-me"), t=me&&tok(me); if (!t) return;
+    const me=localStorage.getItem("mines-me"), ps=ui.pSel&&tok(ui.pSel), t=(me&&tok(me))||(ps&&ps.kind==="party"?ps:null); if (!t) return;
     const p=svgPoint(e), x=(p.x-OX)/U, y=(p.y-OY)/U;
     let tg=null; for (const n of document.elementsFromPoint(e.clientX,e.clientY)){ const k=n.closest&&n.closest(".tok"); if (k){ tg=k; break; } }
-    const ot=tg&&tok(tg.dataset.id);
+    let ot=tg&&tok(tg.dataset.id);
+    if (!ot){ let bd=2.5; (S.tokens||[]).forEach(o=>{ if (o.kind!=="cart"||o.rock||o.id===t.id) return; const dd=Math.hypot(o.x-x,o.y-y)-sizeOf(o)/2; if (dd<bd){ bd=dd; ot=o; } }); }
     if (ot && ot.kind==="cart" && !ot.rock && ot.id!==t.id){
       if (!reach(t,ot.x,ot.y,sizeOf(ot)/2)){ e.preventDefault(); e.stopImmediatePropagation(); setStatus("Move next to it first"); return; }
       e.preventDefault(); e.stopImmediatePropagation();
