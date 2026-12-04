@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-03c";
+const APP_VER = "2026-12-03d";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -1247,6 +1247,7 @@ function endDrag(){
     return;
   }
   if (d.type==="token" && d.moved) d.ids.forEach(i=>{ const t=tok(i); if(t) t.movedAt=nowServer(); });
+  if (d.type==="token" && d.moved && S.battle && MODE==="dm") d.orig.forEach(o=>{ const t=tok(o.id); if (!t||t.kind==="cart"||!onTurn(S,t)) return; let c=Math.hypot(t.x-o.x,t.y-o.y); try{ c=pathCostSeg(t,[o.x,o.y],[t.x,t.y]); }catch(e){} if (c>0.3) t.used=r1((t.used||0)+c); });
   if (d.type==="token" && d.moved) d.orig.forEach(o=>{ const t=tok(o.id); if(t&&(t.kind==="party"||t.playerMove)) markSteps(t,o.x,o.y,t.x,t.y); });
   if (!d.moved){
     if (d.type==="token"){
