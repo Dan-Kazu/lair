@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-03a";
+const APP_VER = "2026-12-03b";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3212,6 +3212,9 @@ function emoIcon(i){
     if (r.a==="pull"){ const o=r.tok?tok(r.tok):L[findKey(L,r)]; if(!o) return false; const isTok=!!r.tok; if ((isTok?"push":handling(o))!=="push"||!reach(t,o.x,o.y,isTok?sizeOf(o)/2:radiusOf(o))) return false;
       t.tow=isTok?{tok:o.id}:keyOf(o); return true; }
     if (r.a==="letgo"){ if (!t.tow) return false; delete t.tow; return true; }
+    if (r.a==="fire"){ const i=findKey(L,r); if (i<0) return false; const d=L[i]; if (d.t!=="fire"||!reach(t,d.x,d.y,radiusOf(d))) return false;
+      if (d.out) delete d.out; else d.out=true;
+      S.notes.push({id:uid(),text:`${t.name} ${d.out?"puts out":"lights"} the campfire`,round:S.round,at:Date.now()}); return true; }
     return false;
   }
   window.__objApply=(t,r)=>{ if (apply(t,r)){ commit(); renderAll(); } };
@@ -3258,7 +3261,11 @@ function emoIcon(i){
       objMenu(e.clientX,e.clientY,[["🫸 Push the "+(ot.name||"object").toLowerCase(),()=>request(t,{a:"push",tok:ot.id})],["🪢 Pull it behind you",()=>request(t,{a:"pull",tok:ot.id})]]); return; }
     if (ot) return;
     const D=decoOf(S)||[]; let hit=null; for (let i=D.length-1;i>=0;i--){ const d=D[i]; if (d.t!=="emo" && decoHit(d,x,y)){ hit=d; break; } }
-    if (!hit) return; const h=handling(hit); if (h==="fixed") return;
+    if (!hit) return;
+    if (hit.t==="fire"){ e.preventDefault(); e.stopImmediatePropagation();
+      if (!reach(t,hit.x,hit.y,radiusOf(hit))){ setStatus("Move next to the campfire first"); return; }
+      objMenu(e.clientX,e.clientY,[[hit.out?"🔥 Light the campfire":"💨 Put out the campfire",()=>request(t,Object.assign({a:"fire"},keyOf(hit)))]]); return; }
+    const h=handling(hit); if (h==="fixed") return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (!reach(t,hit.x,hit.y,radiusOf(hit))){ setStatus("Move next to the "+nameOf(hit).toLowerCase()+" first"); return; }
     const k=keyOf(hit), nm=nameOf(hit).toLowerCase();
