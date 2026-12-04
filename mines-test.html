@@ -678,7 +678,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-11-21i";
+const APP_VER = "2026-12-03a";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3388,7 +3388,7 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
   const tip=document.createElement("div"); tip.id="hoverTip"; tip.setAttribute("role","status");
   const css=document.createElement("style");
   css.textContent=`#hoverTip{position:fixed;z-index:60;pointer-events:none;padding:3px 9px;border-radius:999px;font:600 13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;
-  background:var(--card,#fff);color:var(--ink,#222);border:1.5px solid var(--line,#ccc);box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+  background:#FBF7EF;color:#25212C;border:1.5px solid #8A8070;box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
 #hoverTip.on{opacity:1;transform:none}`;
   document.head.appendChild(css); document.body.appendChild(tip);
   const ROUND=(d)=>d.t==="circ"&&/^#6E665A$/i.test(d.f||"")?((d.r||0)>=6?"Boulder":"Rubble"):null;
@@ -3703,7 +3703,7 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
   const mk=(tag,attrs,parent)=>{ const n=document.createElementNS(NS,tag); for (const k in attrs) n.setAttribute(k,attrs[k]); parent.appendChild(n); return n; };
   const COL={rocks:["#8A6A4A","#C9A27A"],crystal:["#8E86C8","#D9D4FF"],shatter:["#9EA1A8","#F3F4F7"]};
   // cartoon blast, same look as the emotes and crystals: chunky dark outlines, flat bright colours
-  const PAL={rocks:{o:"#E0662F",m:"#FFB23F",i:"#FFE89A",c:"#FFFBEA",dust:"#C9A27A",chunk:["#8A6A4A","#B08A62","#5E4630"]},
+  const PAL={rocks:{o:"#17131A",m:"#4A3628",i:"#7A5A3E",c:"#A8845E",dust:"#5A4A40",chunk:["#5E4630","#7A5E44","#2A2220"]},
              crystal:{o:"#6F737C",m:"#AEB2BB",i:"#E3E6EC",c:"#FFFFFF",dust:"#C9CBD1",chunk:["#9EA1A8","#C9CBD1","#5F6168"]},
              shatter:{o:"#5F6168",m:"#9EA1A8",i:"#D6D8DE",c:"#FFFFFF",dust:"#C9CBD1",chunk:["#9EA1A8","#C9CBD1","#5F6168"]}};
   const INK="#2B2522";
@@ -3725,7 +3725,7 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     mk("path",{d:star(X,Y,R*0.66,R*0.40,9,rnd,rot+0.3),fill:p.m,stroke:INK,"stroke-width":sw*0.8,"stroke-linejoin":"round"},burst);
     mk("path",{d:star(X,Y,R*0.40,R*0.26,7,rnd,rot+0.7),fill:p.i},burst);
     mk("circle",{cx:X,cy:Y,r:R*0.16,fill:p.c},burst);
-    mk("path",{d:`M${X-R*0.5},${Y-R*0.18}Q${X-R*0.42},${Y-R*0.48} ${X-R*0.14},${Y-R*0.56}`,fill:"none",stroke:"#fff","stroke-opacity":0.6,"stroke-width":sw,"stroke-linecap":"round"},burst);
+    mk("path",{d:`M${X-R*0.5},${Y-R*0.18}Q${X-R*0.42},${Y-R*0.48} ${X-R*0.14},${Y-R*0.56}`,fill:"none",stroke:"#fff","stroke-opacity":b.k==="rocks"?0.22:0.6,"stroke-width":sw,"stroke-linecap":"round"},burst);
     // flying chunks: rocks for a collapse, faceted shards for crystals
     for (let i=0;i<12;i++){ const a=rnd()*Math.PI*2, d=R*(0.3+rnd()*0.65), x=X+Math.cos(a)*d, y=Y+Math.sin(a)*d, z=Math.max(0.9*U,R*(0.06+rnd()*0.06)), dx=Math.cos(a)*R*0.25, dy=Math.sin(a)*R*0.25;
       const ch=mk("g",{class:"blastChunk",style:`${dl};--dx:${(-dx).toFixed(2)}px;--dy:${(-dy).toFixed(2)}px`},g);
