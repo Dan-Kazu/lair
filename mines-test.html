@@ -678,7 +678,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-03a";
+const APP_VER = "2026-12-03b";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3792,6 +3792,56 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
       if (d.t==="haz") setStatus(`${HAZ_NAME[d.k]} selected (hidden from players): drag to move, set the danger area, then press Trigger.`); };
     decoUI();
   }
+})();
+
+// ---- measuring: compact ruler and path labels that stay the same size on screen at any zoom ----
+(function(){
+  const K=()=>{ try{ const vb=svg.viewBox.baseVal, r=svg.getBoundingClientRect(); return vb&&vb.width&&r.width ? vb.width/r.width : 1; }catch(e){ return 1; } };
+  function pill(g,x,y,txt,col,k){
+    const fs=12*k, h=20*k, px=x+10*k, py=y-14*k;
+    const r=el("rect",{x:px,y:py-h/2,width:10,height:h,rx:h/2,fill:"#1E1A15","fill-opacity":0.86,stroke:col,"stroke-width":1.25*k},g);
+    const t=el("text",{x:px+8*k,y:py+0.5*k,"dominant-baseline":"central","font-family":FONT,"font-size":fs,"font-weight":700,fill:"#fff"},g); t.textContent=txt;
+    let w=txt.length*6.4*k; try{ const L=t.getComputedTextLength(); if (L>0) w=L; }catch(e){}
+    r.setAttribute("width",w+16*k);
+  }
+  drawPath=function(m){
+    const k=K(), t=m.from&&tok(m.from), pts=m.pts.map(p=>p.slice()); if (t&&pts.length) pts[0]=[t.x,t.y];
+    if (!m.done && m.x1!=null && pts.length){ const l=pts[pts.length-1]; if (Math.hypot(l[0]-m.x1,l[1]-m.y1)>0.5) pts.push([m.x1,m.y1]); }
+    if (!pts.length) return;
+    const bud=pathBudget(t), OKC="#1D9E75", OVER="#D8452F", C=bud==null?"#E8B931":OKC, g=el("g",{"pointer-events":"none"},svg);
+    if (bud!=null) el("circle",{cx:fx(t.x),cy:fy(t.y),r:bud*U,fill:OKC,"fill-opacity":0.05,stroke:OKC,"stroke-width":1.25*k,"stroke-dasharray":`${5*k} ${4*k}`},g);
+    const seg=(a,b,c)=>{ el("line",{x1:fx(a[0]),y1:fy(a[1]),x2:fx(b[0]),y2:fy(b[1]),stroke:"#1E1A15","stroke-width":4*k,"stroke-linecap":"round","stroke-opacity":0.45},g);
+      el("line",{x1:fx(a[0]),y1:fy(a[1]),x2:fx(b[0]),y2:fy(b[1]),stroke:c,"stroke-width":2.2*k,"stroke-linecap":"round"},g); };
+    let tot=0, cost=0;
+    for (let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], c=pathCostSeg(t,a,b);
+      if (bud!=null && cost<bud && cost+c>bud+0.01){ const q=(bud-cost)/c, mid=[a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q]; seg(a,mid,OKC); seg(mid,b,OVER); el("circle",{cx:fx(mid[0]),cy:fy(mid[1]),r:3.5*k,fill:"#fff",stroke:OVER,"stroke-width":1.5*k},g); }
+      else seg(a,b,bud!=null&&cost>=bud?OVER:C);
+      tot+=Math.hypot(b[0]-a[0],b[1]-a[1]); cost+=c; }
+    pts.forEach((p,i)=>el("circle",{cx:fx(p[0]),cy:fy(p[1]),r:(i&&i<pts.length-1?2.4:3)*k,fill:i?C:"#fff",stroke:"#1E1A15","stroke-width":1*k},g));
+    const ft=Math.round(tot); let txt, bc=C;
+    if (pts.length<2) txt=bud!=null?Math.floor(bud)+" ft of movement left":"Click to add points";
+    else if (bud==null) txt=ft+" ft · "+Math.round(ft/5)+" sq";
+    else if (cost>bud+0.5){ txt=Math.round(cost)+" ft · "+Math.ceil(cost-bud-0.01)+" ft too far"; bc=OVER; }
+    else txt=Math.round(cost)+" ft · "+Math.floor(bud-cost+0.01)+" ft left";
+    const e=pts[pts.length-1]; pill(g,fx(e[0]),fy(e[1]),txt,bc,k);
+  };
+  drawTemplate=function(m,pinned){
+    const k=K(), c=TCOL[m.k]||"#E8B931", sh=tplShape(m), g=el("g",{"pointer-events":"none",opacity:pinned?0.85:1},svg);
+    if (sh.circle) el("circle",{cx:fx(sh.circle[0]),cy:fy(sh.circle[1]),r:sh.circle[2]*U,fill:c,"fill-opacity":0.18,stroke:c,"stroke-width":1.5*k},g);
+    if (sh.pts) el("path",{d:"M"+sh.pts.map(([x,y])=>fx(x)+" "+fy(y)).join("L")+"Z",fill:c,"fill-opacity":0.18,stroke:c,"stroke-width":1.5*k,"stroke-linejoin":"round"},g);
+    if (m.k==="ruler") el("line",{x1:fx(m.x0),y1:fy(m.y0),x2:fx(m.x1),y2:fy(m.y1),stroke:"#1E1A15","stroke-width":4*k,"stroke-linecap":"round","stroke-opacity":0.45},g);
+    el("line",{x1:fx(m.x0),y1:fy(m.y0),x2:fx(m.x1),y2:fy(m.y1),stroke:c,"stroke-width":(m.k==="ruler"?2.2:1.25)*k,"stroke-dasharray":m.k==="ruler"?"none":`${5*k} ${4*k}`,"stroke-linecap":"round"},g);
+    el("circle",{cx:fx(m.x0),cy:fy(m.y0),r:3*k,fill:c,stroke:"#1E1A15","stroke-width":1*k},g);
+    const ft=Math.round(sh.d), txt=(m.k==="circle"?ft+" ft radius":m.k==="line"?ft+" ft × "+(m.w||5)+" ft":m.k==="cube"?ft+" ft cube":ft+" ft")+(m.k==="ruler"?" · "+Math.round(ft/5)+" sq":"");
+    pill(g,fx(m.x1),fy(m.y1),txt,c,k);
+  };
+  // a cube grows out from its centre, like the circle: drag to the middle of a side
+  const _ts=tplShape; tplShape=function(m){
+    if (m.k!=="cube") return _ts.apply(this,arguments);
+    const dx=m.x1-m.x0, dy=m.y1-m.y0, h=Math.hypot(dx,dy), ux=h?dx/h:1, uy=h?dy/h:0, px=-uy, py=ux, c=(a,b)=>[m.x0+ux*h*a+px*h*b, m.y0+uy*h*a+py*h*b];
+    return {d:h*2, pts:[c(1,1),c(1,-1),c(-1,-1),c(-1,1)]}; };
+  // redraw at the new size when zooming with something measured on screen
+  let zr=0; window.addEventListener("wheel",()=>{ if (!(ui.meas||ui.measure)) return; clearTimeout(zr); zr=setTimeout(()=>{ try{ renderBoard(); }catch(e){} },120); },{passive:true});
 })();
 
 })();
