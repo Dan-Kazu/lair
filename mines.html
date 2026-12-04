@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-03d";
+const APP_VER = "2026-12-03e";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3176,6 +3176,7 @@ function emoIcon(i){
     return "fixed";
   }
   function nameOf(d){
+    if (d.tok) return (d.tok.info&&d.tok.info.name)||d.tok.name||"object";
     if (d.t==="lamp") return d.out?"Smashed lantern":"Lantern"; if (d.t==="tent") return "Tent";
     if (d.t==="circ" && /^#B39B6E$/i.test(d.f||"")) return "Supply sacks"; if (d.t==="circ" && /^#7A4E2A$/i.test(d.f||"")) return "Barrel";
     if (d.t==="rect" && d.pl) return "Crates"; if (d.t==="rect" && /^#6B4A2E$/i.test(d.f||"")) return "Log seat";
@@ -3200,8 +3201,12 @@ function emoIcon(i){
       L.splice(i,1); (t.carry||(t.carry=[])).push(d);
       if (d.t==="lamp" && !d.out && !t.light){ t.light="torch"; t.lightCarry=true; delete t.lightOff; }
       S.notes.push({id:uid(),text:`${t.name} picks up the ${nameOf(d).toLowerCase()}`,round:S.round,at:Date.now()}); return true; }
+    if (r.a==="grab"){ const o=tok(r.tok); if (!o||o.kind!=="cart"||!o.grab||o.id===t.id||!reach(t,o.x,o.y,sizeOf(o)/2)) return false;
+      S.tokens=S.tokens.filter(x=>x.id!==o.id); (t.carry||(t.carry=[])).push({tok:o});
+      S.notes.push({id:uid(),text:`${t.name} picks up the ${nameOf({tok:o}).toLowerCase()}`,round:S.round,at:Date.now()}); return true; }
     if (r.a==="drop"){ const c=t.carry||[]; const i=Number.isInteger(r.i)?r.i:c.length-1; const d=c[i]; if(!d) return false; c.splice(i,1); if(!c.length) delete t.carry;
       const ang=((t.face||0)+90)*Math.PI/180, off=sizeOf(t)/2+radiusOf(d)+1; let x=t.x+Math.cos(ang)*off, y=t.y+Math.sin(ang)*off; if (!placeOk(x,y)){ x=t.x; y=t.y; }
+      if (d.tok){ const o=d.tok; o.x=Math.round(x*10)/10; o.y=Math.round(y*10)/10; S.tokens.push(o); S.notes.push({id:uid(),text:`${t.name} puts down the ${nameOf(d).toLowerCase()}`,round:S.round,at:Date.now()}); return true; }
       d.x=Math.round(x*10)/10; d.y=Math.round(y*10)/10; d.area=decoAreaAt(d.x,d.y); L.push(d);
       if (d.t==="lamp" && t.lightCarry && !(t.carry||[]).some(c2=>c2.t==="lamp"&&!c2.out)){ delete t.light; delete t.lightCarry; }
       S.notes.push({id:uid(),text:`${t.name} puts down the ${nameOf(d).toLowerCase()}`,round:S.round,at:Date.now()}); return true; }
@@ -3259,7 +3264,7 @@ function emoIcon(i){
     if (ot && ot.kind==="cart" && !ot.rock && ot.id!==t.id){
       if (!reach(t,ot.x,ot.y,sizeOf(ot)/2)){ e.preventDefault(); e.stopImmediatePropagation(); setStatus("Move next to it first"); return; }
       e.preventDefault(); e.stopImmediatePropagation();
-      objMenu(e.clientX,e.clientY,[["🫸 Push the "+(ot.name||"object").toLowerCase(),()=>request(t,{a:"push",tok:ot.id})],["🪢 Pull it behind you",()=>request(t,{a:"pull",tok:ot.id})]]); return; }
+      const onm=((ot.info&&ot.info.name)||ot.name||"object").toLowerCase(); objMenu(e.clientX,e.clientY,[...(ot.grab?[["✋ Pick up the "+onm,()=>request(t,{a:"grab",tok:ot.id})]]:[]),["🫸 Push the "+onm,()=>request(t,{a:"push",tok:ot.id})],["🪢 Pull it behind you",()=>request(t,{a:"pull",tok:ot.id})]]); return; }
     if (ot) return;
     const D=decoOf(S)||[]; let hit=null; for (let i=D.length-1;i>=0;i--){ const d=D[i]; if (d.t!=="emo" && decoHit(d,x,y)){ hit=d; break; } }
     if (!hit) return;
@@ -3678,6 +3683,16 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     return {d:h*2, pts:[c(1,1),c(1,-1),c(-1,-1),c(-1,1)]}; };
   // redraw at the new size when zooming with something measured on screen
   let zr=0; window.addEventListener("wheel",()=>{ if (!(ui.meas||ui.measure)) return; clearTimeout(zr); zr=setTimeout(()=>{ try{ renderBoard(); }catch(e){} },120); },{passive:true});
+})();
+
+
+// ---- DM: let players pick up an object token ----
+(function(){
+  const _pe=pubExtra; pubExtra=function(st,t){ const o=_pe.apply(this,arguments); if (o && t.kind==="cart" && t.grab) o.grab=true; return o; };
+  const _rs=renderSel; renderSel=function(){ _rs.apply(this,arguments); if (MODE!=="dm"||ui.selCrystal||!ui.sel||ui.sel.length!==1) return; const t=tok(ui.sel[0]), box=document.getElementById("selBody"); if(!t||!box||t.kind!=="cart") return;
+    const l=document.createElement("label"); l.className="row"; l.style.cssText="gap:4px;margin-top:6px;font-size:14px";
+    l.innerHTML=`<input type="checkbox" ${t.grab?"checked":""}>Players can pick this up`; l.title="A player standing next to it can right-click it and pick it up";
+    l.querySelector("input").onchange=e=>{ if (e.target.checked) t.grab=true; else delete t.grab; commit(); renderAll(); }; box.appendChild(l); };
 })();
 
 })();
