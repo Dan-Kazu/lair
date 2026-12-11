@@ -678,7 +678,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-10a";
+const APP_VER = "2026-12-10b";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3220,6 +3220,14 @@ function emoIcon(i){
     if (r.a==="pull"){ const o=r.tok?tok(r.tok):L[findKey(L,r)]; if(!o) return false; const isTok=!!r.tok; if ((isTok?"push":handling(o))!=="push"||!reach(t,o.x,o.y,isTok?sizeOf(o)/2:radiusOf(o))) return false;
       t.tow=isTok?{tok:o.id}:keyOf(o); return true; }
     if (r.a==="letgo"){ if (!t.tow) return false; delete t.tow; return true; }
+    if (r.a==="ride"){ const o=tok(r.tok); if (!o||o.kind!=="cart"||o.rock||o.id===t.id||t.kind==="cart"||!reach(t,o.x,o.y,sizeOf(o)/2)) return false;
+      if (t.ride) delete t.ride; if (t.tow) delete t.tow; t.ride={tok:o.id,at:[o.x,o.y]}; t.x=o.x; t.y=o.y; S.tokens=S.tokens.filter(x=>x.id!==t.id).concat([t]);
+      S.notes.push({id:uid(),text:`${t.name} climbs into the ${((o.info&&o.info.name)||o.name||"cart").toLowerCase()}`,round:S.round,at:Date.now()}); return true; }
+    if (r.a==="unride"){ if (!t.ride) return false; const o=tok(t.ride.tok); delete t.ride;
+      if (o){ const off=sizeOf(t)/2+sizeOf(o)/2+1, a0=((t.face||0)+90)*Math.PI/180; let px=o.x, py=o.y;
+        for (let k=0;k<8;k++){ const a=a0+k*Math.PI/4, x=o.x+Math.cos(a)*off, y=o.y+Math.sin(a)*off; if (placeOk(x,y)){ px=x; py=y; break; } }
+        t.x=Math.round(px*10)/10; t.y=Math.round(py*10)/10; }
+      S.notes.push({id:uid(),text:`${t.name} climbs out of the ${o?((o.info&&o.info.name)||o.name||"cart").toLowerCase():"cart"}`,round:S.round,at:Date.now()}); return true; }
     if (r.a==="fire"){ const i=findKey(L,r); if (i<0) return false; const d=L[i]; if (d.t!=="fire"||!reach(t,d.x,d.y,radiusOf(d))) return false;
       if (d.out) delete d.out; else d.out=true;
       S.notes.push({id:uid(),text:`${t.name} ${d.out?"puts out":"lights"} the campfire`,round:S.round,at:Date.now()}); return true; }
@@ -3234,10 +3242,13 @@ function emoIcon(i){
       const ux=(t.x-p[0])/dd, uy=(t.y-p[1])/dd, back=sizeOf(t)/2+(t.tow.tok?sizeOf(o)/2:radiusOf(o))+0.5;
       o.x=Math.round((t.x-ux*back)*10)/10; o.y=Math.round((t.y-uy*back)*10)/10; if (!t.tow.tok){ o.area=decoAreaAt(o.x,o.y); t.tow={t:o.t,x:o.x,y:o.y}; }
       if (S.battle) t.used=Math.round(((t.used||0)+dd)*10)/10; });
+    (S.tokens||[]).forEach(t=>{ if (!t.ride) return; const o=tok(t.ride.tok); if (!o){ delete t.ride; return; } const at=t.ride.at||[o.x,o.y];
+      if (Math.hypot(o.x-at[0],o.y-at[1])>0.05){ t.x=o.x; t.y=o.y; t.ride.at=[o.x,o.y]; last.set(t.id,[t.x,t.y]); }
+      else if (Math.hypot(t.x-o.x,t.y-o.y)>1) delete t.ride; });
     return _cm.apply(this,arguments); };
   (S.tokens||[]).forEach(t=>last.set(t.id,[t.x,t.y]));
   // players learn what they carry
-  const _pe=pubExtra; pubExtra=function(st,t){ const o=_pe(st,t); if ((t.kind==="party"||t.playerMove)){ if (t.carry&&t.carry.length) o.carry=t.carry.map(nameOf); if (t.tow) o.tow=t.tow.tok?((tok(t.tow.tok)||{}).name||"object"):nameOf((decoList()[findKey(decoList(),t.tow)])||{}); } return o; };
+  const _pe=pubExtra; pubExtra=function(st,t){ const o=_pe(st,t); if ((t.kind==="party"||t.playerMove)){ if (t.carry&&t.carry.length) o.carry=t.carry.map(nameOf); if (t.ride) o.ride=t.ride.tok; if (t.tow) o.tow=t.tow.tok?((tok(t.tow.tok)||{}).name||"object"):nameOf((decoList()[findKey(decoList(),t.tow)])||{}); } return o; };
   // requests from players arrive in the emote queue
   const hook=()=>{ if (!fbRoot || hook.on) return; hook.on=true;
     fbRoot.child("fxReq").on("value",sn=>{ if (MODE!=="dm"||!amLeader) return; const v=sn.val(); if(!v) return; let ch=false;
@@ -3266,7 +3277,7 @@ function emoIcon(i){
     if (ot && ot.kind==="cart" && !ot.rock && ot.id!==t.id){
       if (!reach(t,ot.x,ot.y,sizeOf(ot)/2)){ e.preventDefault(); e.stopImmediatePropagation(); setStatus("Move next to it first"); return; }
       e.preventDefault(); e.stopImmediatePropagation();
-      objMenu(e.clientX,e.clientY,[["🫸 Push the "+(ot.name||"object").toLowerCase(),()=>request(t,{a:"push",tok:ot.id})],["🪢 Pull it behind you",()=>request(t,{a:"pull",tok:ot.id})]]); return; }
+      objMenu(e.clientX,e.clientY,[["🫸 Push the "+(ot.name||"object").toLowerCase(),()=>request(t,{a:"push",tok:ot.id})],["🪢 Pull it behind you",()=>request(t,{a:"pull",tok:ot.id})],(t.ride===ot.id||(t.ride&&t.ride.tok===ot.id))?["🪜 Climb out",()=>request(t,{a:"unride"})]:["🛒 Get in the "+onm,()=>request(t,{a:"ride",tok:ot.id})]]); return; }
     if (ot) return;
     const D=decoOf(S)||[]; let hit=null; for (let i=D.length-1;i>=0;i--){ const d=D[i]; if (d.t!=="emo" && decoHit(d,x,y)){ hit=d; break; } }
     if (!hit) return;
@@ -3282,13 +3293,15 @@ function emoIcon(i){
   },true);
   // ---- player card: what you're carrying ----
   const _rp=renderPSel; renderPSel=function(){ _rp(); const t=ui.pSel&&tok(ui.pSel), body=document.getElementById("pSelBody"); if(!t||!t.pick||!body||t.kind!=="party") return;
-    const c=t.carry||[]; if (!c.length && !t.tow) return;
+    const c=t.carry||[]; if (!c.length && !t.tow && !t.ride) return;
     const box=document.createElement("div"); box.style.cssText="margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:14px";
     box.innerHTML=(c.length?`<div class="muted" style="margin-bottom:4px">Carrying</div>`+c.map((n,i)=>`<div class="row" style="gap:6px;justify-content:space-between"><span>${esc(n)}</span><button class="small" data-drop="${i}">Drop</button></div>`).join(""):"")
-      +(t.tow?`<div class="row" style="gap:6px;justify-content:space-between;margin-top:4px"><span>Pulling: ${esc(t.tow)}</span><button class="small" id="pxLetGo">Let go</button></div>`:"");
+      +(t.tow?`<div class="row" style="gap:6px;justify-content:space-between;margin-top:4px"><span>Pulling: ${esc(t.tow)}</span><button class="small" id="pxLetGo">Let go</button></div>`:"")
+      +(t.ride?`<div class="row" style="gap:6px;justify-content:space-between;margin-top:4px"><span>Riding in a cart</span><button class="small" id="pxOut">Climb out</button></div>`:"");
     body.appendChild(box);
     box.querySelectorAll("[data-drop]").forEach(b=>b.onclick=()=>request(t,{a:"drop",i:+b.dataset.drop}));
     const lg=document.getElementById("pxLetGo"); if (lg) lg.onclick=()=>request(t,{a:"letgo"});
+    const po=document.getElementById("pxOut"); if (po) po.onclick=()=>request(t,{a:"unride"});
   };
   // ---- DM: see and drop what a token carries ----
   const _rs=renderSel; renderSel=function(){ _rs(); if (MODE!=="dm"||ui.selCrystal||!ui.sel||ui.sel.length!==1) return; const t=tok(ui.sel[0]), box=document.getElementById("selBody"); if(!t||!box) return;
@@ -3944,6 +3957,18 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
     const l=document.createElement("label"); l.className="row"; l.style.cssText="gap:4px;margin-top:6px;font-size:14px";
     l.innerHTML=`<input type="checkbox" ${t.railx2?"checked":""}>Double speed on the rail line`; l.title="In battle, movement along the rail line costs half (the path ruler and movement count it)";
     l.querySelector("input").onchange=e=>{ if (e.target.checked) t.railx2=true; else delete t.railx2; commit(); renderAll(); }; box.appendChild(l); };
+})();
+
+
+// ---- DM: put a token in a cart / take it out ----
+(function(){
+  const _rs=renderSel; renderSel=function(){ _rs.apply(this,arguments); if (MODE!=="dm"||ui.selCrystal||!ui.sel||ui.sel.length!==1||typeof window.__objApply!=="function") return; const t=tok(ui.sel[0]), box=document.getElementById("selBody"); if(!t||!box||t.kind==="cart") return;
+    let cart=null, bd=6; if (!t.ride) (S.tokens||[]).forEach(o=>{ if (o.kind!=="cart"||o.rock||o.id===t.id) return; const d=Math.hypot(o.x-t.x,o.y-t.y)-sizeOf(o)/2-sizeOf(t)/2; if (d<=bd){ bd=d; cart=o; } });
+    if (!t.ride && !cart) return;
+    const b=document.createElement("button"); b.className="small"; b.style.marginTop="6px";
+    if (t.ride){ b.textContent="🪜 Take out of the cart"; b.onclick=()=>window.__objApply(t,{a:"unride"}); }
+    else { b.textContent="🛒 Put in the "+(((cart.info&&cart.info.name)||cart.name||"cart").toLowerCase()); b.onclick=()=>window.__objApply(t,{a:"ride",tok:cart.id}); }
+    box.appendChild(b); };
 })();
 
 })();
