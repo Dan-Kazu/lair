@@ -677,7 +677,7 @@ function watchLive(){
   fbRoot.child("live").on("value", sn=>{ const v=sn.val()||{}; for (const k in liveMap) if(!v[k]){ if (MODE!=="dm") liveHold[k]={x:liveMap[k].x,y:liveMap[k].y,until:Date.now()+2500}; delete liveMap[k]; } for (const k in v) liveMap[k]=v[k]; paintLive(); if (MODE==="dm" && amLeader && Object.keys(v).length) scheduleLivePublic(); }, ()=>{});
 }
 // who has the board open
-const APP_VER = "2026-12-04a";
+const APP_VER = "2026-12-10a";
 let presenceOn=false;
 function startPresence(role){
   if (!fbRoot || presenceOn) return; presenceOn=true;
@@ -3716,6 +3716,101 @@ h2.cardHead{display:flex;align-items:center;gap:6px}
   }
   setTimeout(check,20000); setInterval(check,120000);
   document.addEventListener("visibilitychange",()=>{ if (!document.hidden) check(); });
+})();
+
+
+// ---- Glory scoreboard (top right of the map) ----
+(function(){
+  const _pv=publicView; publicView=function(st){ const o=_pv.apply(this,arguments); const g=st&&st.glory; if (o && g && g.on) o.glory={on:true,v:Math.max(-5,Math.min(5,g.v|0)),name:g.name||"CHAMP",broke:!!g.broke}; return o; };
+  const css=document.createElement("style"); css.textContent=`
+#gloryWrap{position:absolute;top:14px;right:14px;z-index:30;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
+#gloryWrap>*{pointer-events:auto}
+#gloryBoard{width:212px;background:linear-gradient(#3b3530,#2a2522);border:3px solid #6d6153;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.06);color:#f3e6c8;padding:8px 10px 10px;text-align:center;transition:transform .15s}
+#gloryBoard .gt{font:800 13px/1 system-ui,sans-serif;letter-spacing:.32em;color:#d8b25a;margin-bottom:2px}
+#gloryBoard .gn{font:800 15px/1.1 system-ui,sans-serif;letter-spacing:.18em;color:#f3e6c8;text-transform:uppercase}
+#gloryBoard .gv{font:900 46px/1 ui-monospace,Consolas,monospace;margin:4px 0 6px;color:#f3e6c8;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+#gloryBoard .gv.pos{color:#f2c94c} #gloryBoard .gv.neg{color:#e46a5a}
+#gloryBoard .pips{display:flex;gap:3px;justify-content:center}
+#gloryBoard .pip{width:13px;height:13px;border-radius:3px;background:#4a423b;border:1px solid #5e544a}
+#gloryBoard .pip.z{width:5px;background:#8a7d6c;border-color:#8a7d6c}
+#gloryBoard .pip.on.p{background:#f2c94c;border-color:#ffe28a}
+#gloryBoard .pip.on.n{background:#d4513f;border-color:#f08070}
+#gloryBoard .gs{font:700 12px/1.2 system-ui,sans-serif;margin-top:6px;min-height:15px;letter-spacing:.06em;color:#cfc2a8}
+#gloryBoard.broke{background:repeating-linear-gradient(135deg,#2f2a26 0 9px,#26221f 9px 18px);border-style:dashed}
+#gloryBoard.broke .gv{color:#7d7266;text-decoration:line-through}
+#gloryBoard.bump{transform:scale(1.08)}
+#gloryBoard.max{box-shadow:0 0 22px 4px rgba(242,201,76,.75)}
+#gloryBoard.min{box-shadow:0 0 22px 4px rgba(212,81,63,.75)}
+#gloryCtl{width:212px;background:var(--panel,#fff);color:var(--ink,#222);border:1px solid var(--line,#ccc);border-radius:10px;padding:8px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+#gloryCtl .r{display:flex;gap:6px;align-items:center;margin:4px 0}
+#gloryCtl button{font:700 15px system-ui,sans-serif;padding:3px 10px;border-radius:6px;cursor:pointer}
+#gloryCtl input[type=text]{width:100%;font-size:13px;padding:3px 6px}
+#gloryTog{font:700 13px system-ui,sans-serif;padding:5px 10px;border-radius:999px;cursor:pointer;border:1px solid var(--line,#ccc);background:var(--panel,#fff);color:var(--ink,#222);box-shadow:0 2px 6px rgba(0,0,0,.2)}
+@media (max-width:640px){ #gloryBoard{width:150px;padding:6px} #gloryBoard .gv{font-size:32px} #gloryBoard .pip{width:9px;height:10px} #gloryBoard .pip.z{width:4px} #gloryBoard .gn{font-size:12px} }
+`; document.head.appendChild(css);
+
+  let wrap=null, last=null, open=false, bumpT=0;
+  function host(){ const bb=document.getElementById("boardbox"); if (!bb) return null; const p=bb.parentElement; if (getComputedStyle(p).position==="static") p.style.position="relative";
+    if (!wrap || !wrap.isConnected){ wrap=document.createElement("div"); wrap.id="gloryWrap"; p.appendChild(wrap); } return wrap; }
+  const G=()=>{ if (!S.glory) S.glory={on:false,v:0,name:"CHAMP",broke:false}; return S.glory; };
+  const fmt=v=>v>0?"+"+v:String(v);
+  function boardHTML(g){
+    const v=Math.max(-5,Math.min(5,g.v|0)); let p="";
+    for (let i=-5;i<=5;i++){ if (i===0){ p+='<span class="pip z"></span>'; continue; } const on=(i<0&&v<=i)||(i>0&&v>=i); p+=`<span class="pip ${i>0?"p":"n"} ${on?"on":""}"></span>`; }
+    const s=g.broke?"SCOREBOARD SMASHED":v>=5?"VICTORY LAP!":v<=-5?"CHOKE!":"";
+    return `<div class="gt">GLORY</div><div class="gn"></div><div class="gv ${v>0?"pos":v<0?"neg":""}">${g.broke?"—":fmt(v)}</div><div class="pips">${p}</div><div class="gs">${s}</div>`;
+  }
+  function paint(){
+    const w=host(); if (!w) return; const dm=MODE==="dm", g=dm?G():(S.glory||null), show=g&&(dm?(g.on||open):g.on);
+    let b=document.getElementById("gloryBoard");
+    if (show){ if (!b){ b=document.createElement("div"); b.id="gloryBoard"; b.setAttribute("aria-live","polite"); w.insertBefore(b,w.firstChild); }
+      const key=JSON.stringify([g.v,g.name,g.broke,g.on]); if (key!==b._k){ b.innerHTML=boardHTML(g); b.querySelector(".gn").textContent=g.name||"CHAMP"; b._k=key;
+        b.classList.toggle("broke",!!g.broke); b.classList.toggle("max",!g.broke&&g.v>=5); b.classList.toggle("min",!g.broke&&g.v<=-5);
+        b.title=dm&&!g.on?"Players can't see this yet":"";
+        b.style.opacity=dm&&!g.on?".55":"1";
+        if (last!=null && last!==g.v && !g.broke){ b.classList.add("bump"); clearTimeout(bumpT); bumpT=setTimeout(()=>b.classList.remove("bump"),220);
+          const gs=b.querySelector(".gs"); if (gs && !gs.textContent) gs.textContent=g.v>last?"the crowd roars":"…the crowd goes quiet"; }
+        last=g.v; } }
+    else if (b){ b.remove(); last=null; }
+    if (!dm) return;
+    let t=document.getElementById("gloryTog"); if (!t){ t=document.createElement("button"); t.id="gloryTog"; t.type="button"; t.onclick=()=>{ open=!open; paint(); }; w.appendChild(t); }
+    t.textContent=open?"Close scoreboard":"🏆 Scoreboard";
+    let c=document.getElementById("gloryCtl");
+    if (!open){ if (c) c.remove(); return; }
+    if (!c){ c=document.createElement("div"); c.id="gloryCtl"; w.insertBefore(c,t);
+      c.innerHTML=`<label class="r"><input type="checkbox" data-k="on"> Show to players</label>
+        <div class="r"><button type="button" data-d="-1">−</button><button type="button" data-d="1">+</button><button type="button" data-k="zero" style="margin-left:auto;font-size:12px">Reset 0</button></div>
+        <label class="r"><input type="checkbox" data-k="broke"> Scoreboard smashed</label>
+        <div class="r"><input type="text" data-k="name" maxlength="18" placeholder="Name on the board"></div>
+        <div class="r" data-k="ac" style="font-size:12px;opacity:.8"></div>`;
+      const set=f=>{ f(G()); commit(); paint(); };
+      c.querySelector('[data-k=on]').onchange=e=>set(g=>g.on=e.target.checked);
+      c.querySelector('[data-k=broke]').onchange=e=>set(g=>{ g.broke=e.target.checked; if (g.broke && g.v>0) g.v=0; });
+      c.querySelector('[data-k=zero]').onclick=()=>set(g=>g.v=0);
+      c.querySelectorAll('[data-d]').forEach(bt=>bt.onclick=()=>set(g=>g.v=Math.max(-5,Math.min(5,(g.v|0)+(+bt.dataset.d)))));
+      c.querySelector('[data-k=name]').onchange=e=>set(g=>g.name=e.target.value.trim()||"CHAMP");
+    }
+    const g2=G(); c.querySelector('[data-k=on]').checked=!!g2.on; c.querySelector('[data-k=broke]').checked=!!g2.broke;
+    const nm=c.querySelector('[data-k=name]'); if (document.activeElement!==nm) nm.value=g2.name||"CHAMP";
+    c.querySelector('[data-k=ac]').textContent=`Champion AC ${30+(g2.v|0)} front / ${26+(g2.v|0)} back`;
+  }
+  const _ra=renderAll; renderAll=function(){ _ra.apply(this,arguments); try{ paint(); }catch(e){} };
+  setTimeout(()=>{ try{ paint(); }catch(e){} },500);
+})();
+
+// ---- tokens that move at double speed along the rail line (half movement cost on rail areas) ----
+(function(){
+  const onRail=(x,y)=>{ try{ return areasOf(S).some(a=>a.rail&&a.shapes.some(sh=>nearShape(sh,x,y,0))); }catch(e){ return false; } };
+  const _pc=pathCostSeg; pathCostSeg=function(t,a,b){
+    if (!t||!t.railx2||!S.battle) return _pc.apply(this,arguments);
+    const d=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(d/2)); let c=0;
+    for (let i=0;i<n;i++){ const p=[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n], q=[a[0]+(b[0]-a[0])*(i+1)/n,a[1]+(b[1]-a[1])*(i+1)/n];
+      const s=_pc.call(this,t,p,q); c+=onRail((p[0]+q[0])/2,(p[1]+q[1])/2)?s/2:s; }
+    return c; };
+  const _rs=renderSel; renderSel=function(){ _rs.apply(this,arguments); if (MODE!=="dm"||ui.selCrystal||!ui.sel||ui.sel.length!==1) return; const t=tok(ui.sel[0]), box=document.getElementById("selBody"); if(!t||!box||t.kind==="cart") return;
+    const l=document.createElement("label"); l.className="row"; l.style.cssText="gap:4px;margin-top:6px;font-size:14px";
+    l.innerHTML=`<input type="checkbox" ${t.railx2?"checked":""}>Double speed on the rail line`; l.title="In battle, movement along the rail line costs half (the path ruler and movement count it)";
+    l.querySelector("input").onchange=e=>{ if (e.target.checked) t.railx2=true; else delete t.railx2; commit(); renderAll(); }; box.appendChild(l); };
 })();
 
 })();
